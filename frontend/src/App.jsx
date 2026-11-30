@@ -3,132 +3,86 @@ import "./App.css";
 
 const API_URL = "http://127.0.0.1:8000";
 const ACCEPTED_TYPES = ".mp4,.avi,.mov,.mkv";
-const CLASS_NAMES = ["Clear", "Drive", "Drop", "Net_Shot", "Smash"];
-
-function Icon({ name, size = 20 }) {
-  const paths = {
-    settings: <><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.5-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.5.9l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.7Z" transform="translate(-2 -2) scale(1.16)" /></>,
-    video: <><rect x="3" y="5" width="13" height="14" rx="2" /><path d="m16 10 5-3v10l-5-3z" /></>,
-    layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5M3 16l9 5 9-5" /></>,
-    trophy: <><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" /><path d="M7 6H3v3a4 4 0 0 0 4 4M17 6h4v3a4 4 0 0 1-4 4" /></>,
-    info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>,
-    help: <><circle cx="12" cy="12" r="9" /><path d="M9.6 9a2.5 2.5 0 1 1 4.3 1.7c-1.1 1-1.9 1.3-1.9 3M12 17h.01" /></>,
-    upload: <><path d="M12 16V4m-5 5 5-5 5 5" /><path d="M4 16v4h16v-4" /></>,
-    file: <><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z" /><path d="M13 2v7h7M10 13l5 3-5 3v-6Z" /></>,
-    check: <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>,
-    close: <path d="m18 6-12 12M6 6l12 12" />,
-    arrow: <><path d="M7 17 17 7M7 7h10v10" /></>,
-    chevron: <path d="m9 18 6-6-6-6" />,
-    trash: <><path d="M3 6h18M8 6V4h8v2m-11 0 1 15h10l1-15M10 10v7m4-7v7" /></>,
-    activity: <><path d="M3 12h4l3-8 4 16 3-8h4" /></>,
-    alert: <><path d="M12 3 2.8 20h18.4L12 3Z" /><path d="M12 9v4m0 3h.01" /></>,
-  };
-
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {paths[name] || paths.activity}
-    </svg>
-  );
-}
+const SHOT_CLASSES = ["Smash", "Clear", "Drop", "Drive", "Net Shot"];
 
 function App() {
   const [mode, setMode] = useState("single");
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [dialog, setDialog] = useState("");
   const [files, setFiles] = useState([]);
+  const [filePreviews, setFilePreviews] = useState({});
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [error, setError] = useState("");
+  const [statusMessage, setStatusMessage] = useState("Select a video and click Analyze Video.");
   const [dragging, setDragging] = useState(false);
+
   const inputRef = useRef(null);
-  const menuRef = useRef(null);
+  const videoRef = useRef(null);
 
+  // Manage video preview object URLs
   useEffect(() => {
-    function handleOutside(event) {
-      if (menuRef.current && !menuRef.current.contains(event.target)) {
-        setMenuOpen(false);
-      }
-    }
+    const urls = {};
+    files.forEach((file, index) => {
+      urls[index] = URL.createObjectURL(file);
+    });
+    setFilePreviews(urls);
 
-    function handleEscape(event) {
-      if (event.key === "Escape") {
-        setMenuOpen(false);
-        setDialog("");
-      }
+    if (files.length > 0) {
+      setStatusMessage(
+        `Ready: ${files.length} video${files.length > 1 ? "s" : ""} selected. Click "Analyze Video" to start.`
+      );
+    } else {
+      setStatusMessage("Select a video and click Analyze Video.");
     }
-
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleEscape);
 
     return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleEscape);
+      Object.values(urls).forEach((u) => URL.revokeObjectURL(u));
     };
-  }, []);
+  }, [files]);
 
-  function chooseMode(nextMode) {
-    setMenuOpen(false);
-
-    if (nextMode === "complete") {
-      setDialog("coming-soon");
-      return;
-    }
-
-    setMode(nextMode);
-    setFiles([]);
-    setResults([]);
-    setError("");
-    setProgress({ done: 0, total: 0 });
-  }
-
-  function addFiles(fileList) {
+  function handleFileSelection(fileList) {
     const selected = Array.from(fileList || []);
-
     if (!selected.length) return;
 
     const valid = selected.filter((file) => {
-      const extension = file.name.split(".").pop().toLowerCase();
-      return ["mp4", "avi", "mov", "mkv"].includes(extension);
+      const ext = file.name.split(".").pop().toLowerCase();
+      return ["mp4", "avi", "mov", "mkv"].includes(ext);
     });
 
     if (valid.length !== selected.length) {
-      setError("Some files were skipped. Choose MP4, AVI, MOV, or MKV videos.");
+      setError("Some non-video files were skipped. Accepted formats: MP4, AVI, MOV, MKV.");
     } else {
       setError("");
     }
 
-    const combined = mode === "single" ? valid.slice(0, 1) : [...files, ...valid];
-    const unique = combined.filter(
-      (file, index, array) =>
-        array.findIndex(
-          (other) =>
-            other.name === file.name &&
-            other.size === file.size &&
-            other.lastModified === file.lastModified
-        ) === index
-    );
-
-    setFiles(unique);
+    if (mode === "single") {
+      setFiles(valid.slice(0, 1));
+    } else {
+      const combined = [...files, ...valid];
+      const unique = combined.filter(
+        (f, idx, arr) =>
+          arr.findIndex((o) => o.name === f.name && o.size === f.size && o.lastModified === f.lastModified) === idx
+      );
+      setFiles(unique);
+    }
     setResults([]);
   }
 
   function removeFile(index) {
-    setFiles((current) => current.filter((_, i) => i !== index));
+    setFiles((prev) => prev.filter((_, i) => i !== index));
     setResults([]);
   }
 
-  async function predictOne(file) {
+  function resetAll() {
+    if (inputRef.current) inputRef.current.value = "";
+    setFiles([]);
+    setResults([]);
+    setError("");
+    setProgress({ done: 0, total: 0 });
+    setStatusMessage("Select a video and click Analyze Video.");
+  }
+
+  async function predictOne(file, index) {
     const formData = new FormData();
     formData.append("file", file);
 
@@ -146,442 +100,809 @@ function App() {
       throw new Error(data.detail || data.error || `Server error (${response.status})`);
     }
 
-    const probabilities = data.probabilities || data.class_probabilities || {};
     let prediction =
       data.predicted_class ||
       data.prediction ||
       data.predicted_stroke ||
-      data.stroke ||
       data.class_name;
 
-    let confidence =
-      data.confidence ??
-      data.model_confidence ??
-      data.confidence_score;
+    let confidence = data.confidence ?? data.confidence_score ?? 0;
+    const rawProbs = data.probabilities || {};
 
-    if (typeof prediction === "object" && prediction !== null) {
-      confidence = prediction.confidence ?? confidence;
-      prediction = prediction.label || prediction.class_name || prediction.name;
+    const normalizedClassProbs = {
+      Smash: 0,
+      Clear: 0,
+      Drop: 0,
+      Drive: 0,
+      "Net Shot": 0,
+    };
+
+    Object.entries(rawProbs).forEach(([k, v]) => {
+      const val = Number(v) <= 1 ? Number(v) * 100 : Number(v);
+      const cleanKey = k.replace("_", " ");
+      if (cleanKey.toLowerCase().includes("smash")) normalizedClassProbs["Smash"] = val;
+      else if (cleanKey.toLowerCase().includes("clear")) normalizedClassProbs["Clear"] = val;
+      else if (cleanKey.toLowerCase().includes("drop")) normalizedClassProbs["Drop"] = val;
+      else if (cleanKey.toLowerCase().includes("drive")) normalizedClassProbs["Drive"] = val;
+      else if (cleanKey.toLowerCase().includes("net")) normalizedClassProbs["Net Shot"] = val;
+    });
+
+    let displayPrediction = String(prediction || "").replace("_", " ");
+    if (!displayPrediction && Object.keys(normalizedClassProbs).length) {
+      displayPrediction = Object.entries(normalizedClassProbs).sort((a, b) => b[1] - a[1])[0][0];
     }
 
-    if (!prediction && Object.keys(probabilities).length) {
-      prediction = Object.entries(probabilities).sort(
-        (a, b) => Number(b[1]) - Number(a[1])
-      )[0][0];
+    let displayConfidence = Number(confidence);
+    if (displayConfidence <= 1) displayConfidence *= 100;
+    if (displayConfidence === 0 && normalizedClassProbs[displayPrediction]) {
+      displayConfidence = normalizedClassProbs[displayPrediction];
     }
-
-    if (!prediction) {
-      throw new Error(
-        "The backend responded, but its prediction field was not recognized. Check the JSON returned by /predict."
-      );
-    }
-
-    const normalizedProbabilities = Object.entries(probabilities).map(
-      ([label, value]) => ({
-        label: label.replaceAll("_", " "),
-        value: Number(value) > 1 ? Number(value) : Number(value) * 100,
-      })
-    );
-
-    if (confidence == null && normalizedProbabilities.length) {
-      confidence = Math.max(...normalizedProbabilities.map((item) => item.value));
-    }
-
-    confidence = Number(confidence ?? 0);
-    if (confidence <= 1) confidence *= 100;
 
     return {
+      index,
       filename: file.name,
-      prediction: String(prediction).replaceAll("_", " "),
-      confidence: Math.max(0, Math.min(100, confidence)),
-      probabilities: normalizedProbabilities,
+      fileSize: file.size,
+      prediction: displayPrediction || "Unknown",
+      confidence: displayConfidence,
+      classProbabilities: normalizedClassProbs,
+      status: "success",
     };
   }
 
-  async function handlePredict() {
-    if (!files.length || loading) return;
+  async function handleAnalyze() {
+    if (!files.length || loading) {
+      if (!files.length) {
+        alert("Please select a badminton video first.");
+      }
+      return;
+    }
 
     setLoading(true);
     setError("");
-    setResults([]);
+    setStatusMessage("⏳ Processing video(s) and running CNN-LSTM inference...");
     setProgress({ done: 0, total: files.length });
+
+    // Scroll to analysis section smoothly
+    const analyzeSection = document.getElementById("analyze");
+    if (analyzeSection) {
+      analyzeSection.scrollIntoView({ behavior: "smooth" });
+    }
 
     const completed = [];
 
     try {
-      for (const file of files) {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
         try {
-          const result = await predictOne(file);
-          completed.push({ ...result, status: "success" });
+          const res = await predictOne(file, i);
+          completed.push(res);
         } catch (err) {
           completed.push({
+            index: i,
             filename: file.name,
+            fileSize: file.size,
+            prediction: "Failed",
+            confidence: 0,
+            classProbabilities: { Smash: 0, Clear: 0, Drop: 0, Drive: 0, "Net Shot": 0 },
             status: "error",
             message: err.message || "Prediction failed.",
           });
         }
-
         setResults([...completed]);
         setProgress({ done: completed.length, total: files.length });
       }
 
-      if (completed.every((result) => result.status === "error")) {
-        setError("No clips could be analyzed. Check that the backend is running and its /predict endpoint accepts the selected video.");
+      const successful = completed.filter((c) => c.status === "success");
+      if (successful.length > 0) {
+        setStatusMessage(
+          `✅ Analysis complete for ${successful.length} clip${successful.length > 1 ? "s" : ""}! Review predictions below.`
+        );
+      } else {
+        setError("Inference failed for all clips. Make sure the backend server is running.");
+        setStatusMessage("❌ Analysis failed.");
       }
     } catch (err) {
-      setError(err.message || "Something went wrong.");
+      setError(err.message || "An unexpected error occurred.");
+      setStatusMessage("❌ Analysis error.");
     } finally {
       setLoading(false);
     }
   }
 
-  function resetAnalysis() {
-    if (inputRef.current) inputRef.current.value = "";
-    setFiles([]);
-    setResults([]);
-    setError("");
-    setProgress({ done: 0, total: 0 });
+  // Active / latest result metrics
+  const latestResult = results.length > 0 ? results[0] : null;
+  const isAnalyzed = results.some((r) => r.status === "success");
+
+  // Main Prediction display values for single clip
+  const displayPredictedShot = latestResult && latestResult.status === "success" ? latestResult.prediction : "---";
+  const displayConfidenceStr =
+    latestResult && latestResult.status === "success" ? `${latestResult.confidence.toFixed(2)}%` : "--";
+
+  const singleShotClassesData = {
+    Smash:
+      latestResult && latestResult.status === "success"
+        ? `${(latestResult.classProbabilities?.["Smash"] || 0).toFixed(2)}%`
+        : "--",
+    Clear:
+      latestResult && latestResult.status === "success"
+        ? `${(latestResult.classProbabilities?.["Clear"] || 0).toFixed(2)}%`
+        : "--",
+    Drop:
+      latestResult && latestResult.status === "success"
+        ? `${(latestResult.classProbabilities?.["Drop"] || 0).toFixed(2)}%`
+        : "--",
+    Drive:
+      latestResult && latestResult.status === "success"
+        ? `${(latestResult.classProbabilities?.["Drive"] || 0).toFixed(2)}%`
+        : "--",
+    "Net Shot":
+      latestResult && latestResult.status === "success"
+        ? `${(latestResult.classProbabilities?.["Net Shot"] || 0).toFixed(2)}%`
+        : "--",
+  };
+
+  // Analytics Computation across all successful clips
+  const successfulResults = results.filter((r) => r.status === "success");
+
+  // Frequency
+  const frequency = { Smash: 0, Clear: 0, Drop: 0, Drive: 0, "Net Shot": 0 };
+  if (successfulResults.length > 0) {
+    successfulResults.forEach((r) => {
+      if (frequency[r.prediction] !== undefined) {
+        frequency[r.prediction] += 1;
+      }
+    });
+  }
+
+  // Distribution
+  const distribution = { Smash: 0, Clear: 0, Drop: 0, Drive: 0, "Net Shot": 0 };
+  if (successfulResults.length === 1 && latestResult) {
+    // Single clip: show model probability breakdown
+    distribution["Smash"] = latestResult.classProbabilities?.["Smash"] || 0;
+    distribution["Clear"] = latestResult.classProbabilities?.["Clear"] || 0;
+    distribution["Drop"] = latestResult.classProbabilities?.["Drop"] || 0;
+    distribution["Drive"] = latestResult.classProbabilities?.["Drive"] || 0;
+    distribution["Net Shot"] = latestResult.classProbabilities?.["Net Shot"] || 0;
+  } else if (successfulResults.length > 1) {
+    // Multiple clips: proportion of shots detected
+    const total = successfulResults.length;
+    SHOT_CLASSES.forEach((cls) => {
+      distribution[cls] = (frequency[cls] / total) * 100;
+    });
+  }
+
+  // Sequence
+  const sequenceList = successfulResults.map((r) => r.prediction);
+
+  // Combinations
+  const combinations = { twoShot: [], threeShot: [] };
+  if (sequenceList.length >= 2) {
+    const twoMap = {};
+    for (let i = 0; i < sequenceList.length - 1; i++) {
+      const pat = `${sequenceList[i]} → ${sequenceList[i + 1]}`;
+      twoMap[pat] = (twoMap[pat] || 0) + 1;
+    }
+    combinations.twoShot = Object.entries(twoMap).map(([pattern, count]) => ({ pattern, count }));
+  }
+  if (sequenceList.length >= 3) {
+    const threeMap = {};
+    for (let i = 0; i < sequenceList.length - 2; i++) {
+      const pat = `${sequenceList[i]} → ${sequenceList[i + 1]} → ${sequenceList[i + 2]}`;
+      threeMap[pat] = (threeMap[pat] || 0) + 1;
+    }
+    combinations.threeShot = Object.entries(threeMap).map(([pattern, count]) => ({ pattern, count }));
   }
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#home" aria-label="RallyAI home">
-          <span className="brand-symbol"><Icon name="activity" size={23} /></span>
-          <span>Rally<span className="brand-accent">AI</span></span>
-        </a>
-
-        <div className="header-right">
-          <span className="connection-label">
-            <span className="status-dot" />
-            LOCAL ANALYSIS
-          </span>
-
-          <div className="settings-wrap" ref={menuRef}>
-            <button
-              className={`settings-button ${menuOpen ? "is-open" : ""}`}
-              onClick={() => setMenuOpen((open) => !open)}
-              aria-label="Open settings"
-              aria-expanded={menuOpen}
-              title="Settings"
-            >
-              <Icon name="settings" size={20} />
-            </button>
-
-            {menuOpen && (
-              <div className="settings-menu">
-                <div className="menu-heading">ANALYSIS MODE</div>
-
-                <button
-                  className={`menu-option ${mode === "single" ? "selected" : ""}`}
-                  onClick={() => chooseMode("single")}
-                >
-                  <span className="menu-icon"><Icon name="video" /></span>
-                  <span className="menu-copy">
-                    <strong>Single clip</strong>
-                    <small>Analyze one video</small>
-                  </span>
-                  {mode === "single" && <Icon name="check" size={18} />}
-                </button>
-
-                <button
-                  className={`menu-option ${mode === "multiple" ? "selected" : ""}`}
-                  onClick={() => chooseMode("multiple")}
-                >
-                  <span className="menu-icon"><Icon name="layers" /></span>
-                  <span className="menu-copy">
-                    <strong>Multiple clips</strong>
-                    <small>Analyze several videos</small>
-                  </span>
-                  {mode === "multiple" && <Icon name="check" size={18} />}
-                </button>
-
-                <button
-                  className="menu-option"
-                  onClick={() => chooseMode("complete")}
-                >
-                  <span className="menu-icon muted"><Icon name="trophy" /></span>
-                  <span className="menu-copy">
-                    <strong>Complete match</strong>
-                    <small>Not available yet</small>
-                  </span>
-                </button>
-
-                <div className="menu-divider" />
-
-                <button className="menu-option" onClick={() => { setMenuOpen(false); setDialog("about"); }}>
-                  <span className="menu-icon"><Icon name="info" /></span>
-                  <span className="menu-copy">
-                    <strong>About RallyAI</strong>
-                    <small>Project overview</small>
-                  </span>
-                  <Icon name="chevron" size={17} />
-                </button>
-
-                <button className="menu-option" onClick={() => { setMenuOpen(false); setDialog("help"); }}>
-                  <span className="menu-icon"><Icon name="help" /></span>
-                  <span className="menu-copy">
-                    <strong>Help</strong>
-                    <small>How to use the website</small>
-                  </span>
-                  <Icon name="chevron" size={17} />
-                </button>
-              </div>
-            )}
+    <div className="badminton-app">
+      {/* HEADER */}
+      <header className="site-header">
+        <div className="header-inner">
+          <div className="logo" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+            <span className="logo-icon">🏸</span>
+            <span className="logo-text">
+              Badminton <span className="logo-accent">AI</span>
+            </span>
           </div>
+
+          <nav className="nav-menu">
+            <a className="nav-link active" href="#home">
+              Home
+            </a>
+            <a className="nav-link" href="#analyze">
+              Analyze
+            </a>
+            <a className="nav-link" href="#analytics">
+              Analytics
+            </a>
+            <a className="nav-link" href="#about">
+              About
+            </a>
+          </nav>
         </div>
       </header>
 
-      <main id="home" className="main-content">
+      <main className="main-content" id="home">
+        {/* HERO */}
         <section className="hero">
-          <div className="eyebrow"><span className="eyebrow-dot" /> BADMINTON STROKE RECOGNITION</div>
-          <h1>Turn every rally<br className="mobile-break" /> into <span>insight.</span></h1>
+          <div className="badge-pill">🏸 AI-POWERED STROKE RECOGNITION</div>
+          <h1>
+            Badminton <span>Shot Recognition</span>
+          </h1>
           <p>
-            Analyze badminton footage with your trained machine-learning model
-            and review its predicted stroke classifications.
+            Upload badminton video clips and let our trained CNN-LSTM model classify every stroke with spatial and temporal deep learning.
           </p>
-          <div className="hero-meta">
-            <span><Icon name="activity" size={16} /> Five stroke classes</span>
-            <span><Icon name="video" size={16} /> Video-based analysis</span>
-          </div>
         </section>
 
-        <section className="upload-section">
-          <div className="section-heading">
-            <div>
-              <div className="section-kicker">01 / INPUT</div>
-              <h2>{mode === "single" ? "Upload a video" : "Upload video clips"}</h2>
-              <p>
-                {mode === "single"
-                  ? "Choose one badminton clip to identify the stroke."
-                  : "Select several clips to analyze them one by one."}
-              </p>
-            </div>
-            <span className="mode-badge">{mode === "single" ? "SINGLE CLIP" : "MULTIPLE CLIPS"}</span>
-          </div>
-
-          <input
-            ref={inputRef}
-            className="hidden-input"
-            type="file"
-            accept={ACCEPTED_TYPES}
-            multiple={mode === "multiple"}
-            onChange={(event) => addFiles(event.target.files)}
-          />
-
-          {files.length === 0 ? (
-            <button
-              className={`dropzone ${dragging ? "dragging" : ""}`}
-              onClick={() => inputRef.current?.click()}
-              onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(event) => {
-                event.preventDefault();
-                setDragging(false);
-                addFiles(event.dataTransfer.files);
-              }}
-            >
-              <span className="upload-icon"><Icon name="upload" size={28} /></span>
-              <strong>{dragging ? "Drop your video here" : "Choose your footage"}</strong>
-              <span className="drop-description">Drag and drop here, or browse your device</span>
-              <span className="browse-button">Browse {mode === "single" ? "video" : "videos"}</span>
-              <span className="format-list">MP4 <i /> AVI <i /> MOV <i /> MKV</span>
-            </button>
-          ) : (
-            <div className="selected-panel">
-              <div className="selected-header">
-                <div>
-                  <strong>Selected footage</strong>
-                  <span>{files.length} {files.length === 1 ? "clip" : "clips"} · {(files.reduce((sum, file) => sum + file.size, 0) / (1024 * 1024)).toFixed(2)} MB</span>
+        {/* MODE SELECTOR (DIRECTLY VISIBLE) */}
+        <section className="mode-selector-section">
+          <div className="mode-selector-card">
+            <span className="mode-selector-title">Select Mode:</span>
+            <div className="mode-buttons-group">
+              <button
+                type="button"
+                className={`mode-toggle-card ${mode === "single" ? "active" : ""}`}
+                onClick={() => {
+                  setMode("single");
+                  resetAll();
+                }}
+              >
+                <span className="mode-icon">📹</span>
+                <div className="mode-info">
+                  <strong>Single Clip</strong>
+                  <span>Analyze 1 video clip directly</span>
                 </div>
-                <button className="text-button" onClick={() => inputRef.current?.click()}>
-                  Add {mode === "multiple" ? "clips" : "video"}
-                </button>
-              </div>
+                {mode === "single" && <span className="active-check">✓</span>}
+              </button>
 
-              <div className="file-list">
-                {files.map((file, index) => (
-                  <div className="file-row" key={`${file.name}-${file.lastModified}-${index}`}>
-                    <span className="file-icon"><Icon name="file" size={20} /></span>
-                    <span className="file-info">
-                      <strong>{file.name}</strong>
-                      <small>{(file.size / (1024 * 1024)).toFixed(2)} MB</small>
-                    </span>
-                    <button className="remove-file" onClick={() => removeFile(index)} aria-label={`Remove ${file.name}`}>
-                      <Icon name="trash" size={18} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="upload-actions">
-                <button className="secondary-button" onClick={resetAnalysis} disabled={loading}>Clear all</button>
-                <button className="primary-button" onClick={handlePredict} disabled={loading}>
-                  {loading ? "Analyzing..." : `Analyze ${files.length === 1 ? "clip" : `${files.length} clips`}`}
-                  {!loading && <Icon name="arrow" size={17} />}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {files.length === 0 && error && <div className="error-message"><Icon name="alert" size={18} />{error}</div>}
-          {loading && (
-            <div className="progress-panel">
-              <div className="progress-copy">
-                <span>Analyzing videos</span>
-                <strong>{progress.done} / {progress.total}</strong>
-              </div>
-              <div className="progress-track">
-                <div style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
-              </div>
-              <small>Keep the backend running until analysis finishes.</small>
-            </div>
-          )}
-        </section>
-
-        {error && files.length > 0 && <div className="error-message"><Icon name="alert" size={18} />{error}</div>}
-
-        {results.length > 0 && (
-          <section className="results-section">
-            <div className="section-heading results-heading">
-              <div>
-                <div className="section-kicker">02 / RESULTS</div>
-                <h2>Analysis results</h2>
-                <p>Review the predicted stroke and model confidence for each clip.</p>
-              </div>
-              <button className="secondary-button" onClick={resetAnalysis}>New analysis</button>
-            </div>
-
-            <div className="results-list">
-              {results.map((result, index) => (
-                <article className="result-card" key={`${result.filename}-${index}`}>
-                  <div className="result-top">
-                    <span className="result-index">{String(index + 1).padStart(2, "0")}</span>
-                    <div className="result-file">
-                      <strong>{result.filename}</strong>
-                      <small>{result.status === "success" ? "Prediction complete" : "Prediction failed"}</small>
-                    </div>
-                    <span className={`result-status ${result.status}`}>
-                      <Icon name={result.status === "success" ? "check" : "alert"} size={18} />
-                    </span>
-                  </div>
-
-                  {result.status === "success" ? (
-                    <>
-                      <div className="result-main">
-                        <div>
-                          <span className="result-label">PREDICTED STROKE</span>
-                          <h3>{result.prediction}</h3>
-                        </div>
-                        <div className="confidence">
-                          <span className="result-label">CONFIDENCE</span>
-                          <strong>{result.confidence.toFixed(2)}%</strong>
-                        </div>
-                      </div>
-                      {result.probabilities.length > 0 && (
-                        <details className="probabilities">
-                          <summary>View class probabilities</summary>
-                          <div className="probability-list">
-                            {result.probabilities.map((item) => (
-                              <div className="probability-row" key={item.label}>
-                                <span>{item.label}</span>
-                                <div className="probability-track">
-                                  <div style={{ width: `${Math.max(0, Math.min(100, item.value))}%` }} />
-                                </div>
-                                <strong>{item.value.toFixed(2)}%</strong>
-                              </div>
-                            ))}
-                          </div>
-                        </details>
-                      )}
-                    </>
-                  ) : (
-                    <div className="result-error">{result.message}</div>
-                  )}
-                </article>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <footer className="footer">
-          <span><span className="status-dot" /> RallyAI local workspace</span>
-          <span>Sports intelligence · Stroke recognition</span>
-        </footer>
-      </main>
-
-      {dialog && (
-        <div className="dialog-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setDialog("");
-        }}>
-          <section className="dialog-card" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-            <div className="dialog-header">
-              <div className="dialog-title-icon">
-                <Icon name={dialog === "about" ? "info" : dialog === "help" ? "help" : "trophy"} size={23} />
-              </div>
-              <button className="dialog-close" onClick={() => setDialog("")} aria-label="Close dialog">
-                <Icon name="close" />
+              <button
+                type="button"
+                className={`mode-toggle-card ${mode === "multiple" ? "active" : ""}`}
+                onClick={() => {
+                  setMode("multiple");
+                  resetAll();
+                }}
+              >
+                <span className="mode-icon">🎬</span>
+                <div className="mode-info">
+                  <strong>Multiple Clips</strong>
+                  <span>Batch analyze each clip individually</span>
+                </div>
+                {mode === "multiple" && <span className="active-check">✓</span>}
               </button>
             </div>
+          </div>
+        </section>
 
-            {dialog === "about" && (
-              <>
-                <div className="section-kicker">PROJECT OVERVIEW</div>
-                <h2 id="dialog-title">About RallyAI</h2>
-                <p className="dialog-intro">
-                  RallyAI is a badminton stroke-recognition project designed to
-                  analyze video clips and help review stroke classifications.
-                </p>
-                <div className="about-grid">
-                  <div><span>01</span><strong>Video input</strong><p>Accepts supported badminton video clips.</p></div>
-                  <div><span>02</span><strong>Frame processing</strong><p>OpenCV prepares frames for model inference.</p></div>
-                  <div><span>03</span><strong>Stroke recognition</strong><p>The trained CNN-LSTM model predicts a stroke class.</p></div>
-                  <div><span>04</span><strong>Results</strong><p>Displays the prediction and probabilities returned by the backend.</p></div>
-                </div>
-                <div className="class-chips">
-                  {CLASS_NAMES.map((name) => <span key={name}>{name.replace("_", " ")}</span>)}
-                </div>
-                <p className="dialog-note">
-                  Technologies: React, Python, FastAPI, PyTorch and OpenCV.
-                  Model predictions are estimates and depend on video quality and training data.
-                </p>
-              </>
+        {/* UPLOAD BOX */}
+        <section className="upload-box-wrapper">
+          <div
+            className={`upload-box ${dragging ? "dragging" : ""}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              handleFileSelection(e.dataTransfer.files);
+            }}
+          >
+            <div className="upload-icon">☁</div>
+            <h3>Drag &amp; drop your {mode === "single" ? "video" : "videos"} here</h3>
+            <p className="or-text">or</p>
+
+            <label htmlFor="videoInput" className="choose-btn">
+              📁 Choose {mode === "single" ? "Video" : "Multiple Videos"}
+            </label>
+            <input
+              type="file"
+              id="videoInput"
+              ref={inputRef}
+              accept={ACCEPTED_TYPES}
+              multiple={mode === "multiple"}
+              onChange={(e) => handleFileSelection(e.target.files)}
+              style={{ display: "none" }}
+            />
+
+            <small className="supported-formats">Supported formats: MP4, AVI, MOV, MKV</small>
+
+            {/* SELECTED FILE DISPLAY */}
+            <p id="selectedFileName" className="selected-file-name">
+              {files.length === 0
+                ? "No video selected"
+                : files.length === 1
+                ? `Selected: ${files[0].name} (${(files[0].size / (1024 * 1024)).toFixed(2)} MB)`
+                : `${files.length} videos selected (${(
+                    files.reduce((acc, f) => acc + f.size, 0) /
+                    (1024 * 1024)
+                  ).toFixed(2)} MB total)`}
+            </p>
+
+            {/* DIRECT ANALYZE BUTTON (IMMEDIATELY CLICKABLE AFTER CHOOSING VIDEO) */}
+            {files.length > 0 && (
+              <div className="direct-upload-actions">
+                <button
+                  type="button"
+                  className="direct-analyze-btn"
+                  onClick={handleAnalyze}
+                  disabled={loading}
+                >
+                  {loading
+                    ? "⏳ Analyzing..."
+                    : `▶ Analyze ${files.length === 1 ? "Video" : `${files.length} Videos`}`}
+                </button>
+                <button
+                  type="button"
+                  className="direct-clear-btn"
+                  onClick={resetAll}
+                  disabled={loading}
+                >
+                  ✕ Clear Selection
+                </button>
+              </div>
             )}
 
-            {dialog === "help" && (
-              <>
-                <div className="section-kicker">QUICK GUIDE</div>
-                <h2 id="dialog-title">How to use RallyAI</h2>
-                <p className="dialog-intro">Follow these steps to analyze your badminton clips.</p>
-                <div className="help-steps">
-                  <div><span>1</span><div><strong>Choose a mode</strong><p>Use the settings gear to select Single clip or Multiple clips. Single clip is the default.</p></div></div>
-                  <div><span>2</span><div><strong>Select your videos</strong><p>Browse or drag supported MP4, AVI, MOV or MKV files into the upload area.</p></div></div>
-                  <div><span>3</span><div><strong>Start analysis</strong><p>Click Analyze. The website sends each selected clip to the local prediction backend.</p></div></div>
-                  <div><span>4</span><div><strong>Review results</strong><p>Check the predicted stroke, confidence score and class probabilities when provided.</p></div></div>
-                </div>
-                <div className="help-tip">
-                  <Icon name="info" size={19} />
-                  <p>Keep the FastAPI backend running at <strong>127.0.0.1:8000</strong>. If a request fails, check the backend terminal and confirm that its /predict endpoint accepts the field named <code>file</code>.</p>
-                </div>
-                <p className="dialog-note">Complete match analysis is not available yet.</p>
-              </>
+            {/* MULTI-FILE CHIPS LIST */}
+            {files.length > 1 && (
+              <div className="multi-file-tags">
+                {files.map((file, idx) => (
+                  <span className="file-chip" key={file.name + idx}>
+                    📹 {file.name}
+                    <button
+                      type="button"
+                      className="chip-remove"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeFile(idx);
+                      }}
+                      title="Remove clip"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
             )}
+          </div>
+        </section>
 
-            {dialog === "coming-soon" && (
-              <>
-                <div className="coming-soon-icon"><Icon name="trophy" size={28} /></div>
-                <div className="section-kicker">FEATURE NOT AVAILABLE</div>
-                <h2 id="dialog-title">Complete match analysis</h2>
-                <p className="dialog-intro">
-                  This feature is not enabled yet. The Spark team has not released
-                  complete-match analysis.
+        {/* ERROR DISPLAY */}
+        {error && (
+          <div className="alert-box">
+            <span>⚠️</span> {error}
+          </div>
+        )}
+
+        {/* PROGRESS PANEL */}
+        {loading && (
+          <div className="progress-banner">
+            <div className="progress-info">
+              <span>Running CNN-LSTM inference on selected clip(s)...</span>
+              <strong>
+                {progress.done} / {progress.total}
+              </strong>
+            </div>
+            <div className="progress-bar-bg">
+              <div
+                className="progress-bar-fill"
+                style={{
+                  width: `${progress.total ? (progress.done / progress.total) * 100 : 35}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* ANALYSIS SECTION */}
+        <section className="analysis-card-wrapper" id="analyze">
+          {mode === "single" || files.length <= 1 ? (
+            /* ==========================================
+               SINGLE CLIP VIEW
+               ========================================== */
+            <div className="analysis-card">
+              {/* VIDEO SECTION */}
+              <div className="video-section">
+                {files[0] && filePreviews[0] ? (
+                  <video
+                    id="videoPreview"
+                    ref={videoRef}
+                    src={filePreviews[0]}
+                    controls
+                    preload="metadata"
+                  />
+                ) : (
+                  <div id="noVideo" className="no-video-placeholder">
+                    <span className="placeholder-icon">🎬</span>
+                    <p>Upload a video to preview it</p>
+                  </div>
+                )}
+              </div>
+
+              {/* RESULTS SECTION */}
+              <div className="result-section">
+                <p className="result-title">Model Prediction</p>
+
+                <div className="prediction">
+                  <div className="shot-icon">🏸</div>
+                  <div>
+                    <h2 id="prediction">{displayPredictedShot}</h2>
+                    <p className="confidence-text">
+                      Confidence: <strong id="confidence">{displayConfidenceStr}</strong>
+                    </p>
+                  </div>
+                </div>
+
+                <h3>Shot Classes</h3>
+
+                <div className="shot-row">
+                  <span className="dot smash"></span>
+                  <span className="shot-name">Smash</span>
+                  <strong id="smash">{singleShotClassesData["Smash"]}</strong>
+                </div>
+
+                <div className="shot-row">
+                  <span className="dot clear"></span>
+                  <span className="shot-name">Clear</span>
+                  <strong id="clear">{singleShotClassesData["Clear"]}</strong>
+                </div>
+
+                <div className="shot-row">
+                  <span className="dot drop"></span>
+                  <span className="shot-name">Drop</span>
+                  <strong id="drop">{singleShotClassesData["Drop"]}</strong>
+                </div>
+
+                <div className="shot-row">
+                  <span className="dot drive"></span>
+                  <span className="shot-name">Drive</span>
+                  <strong id="drive">{singleShotClassesData["Drive"]}</strong>
+                </div>
+
+                <div className="shot-row">
+                  <span className="dot net"></span>
+                  <span className="shot-name">Net Shot</span>
+                  <strong id="net">{singleShotClassesData["Net Shot"]}</strong>
+                </div>
+
+                <button
+                  id="analyzeBtn"
+                  type="button"
+                  className="analyze-btn"
+                  onClick={handleAnalyze}
+                  disabled={loading || files.length === 0}
+                >
+                  {loading ? "⏳ Analyzing..." : "▶ Analyze Video"}
+                </button>
+
+                <p id="statusMessage" className="status-message">
+                  {statusMessage}
                 </p>
-                <button className="primary-button dialog-action" onClick={() => setDialog("")}>Understood</button>
-              </>
-            )}
-          </section>
-        </div>
-      )}
+              </div>
+            </div>
+          ) : (
+            /* ==========================================
+               MULTIPLE CLIPS INDIVIDUAL ANALYSIS VIEW
+               ========================================== */
+            <div className="multi-analysis-container">
+              <div className="multi-analysis-header">
+                <div>
+                  <div className="badge-pill">MULTI-CLIP ANALYSIS</div>
+                  <h2>Individual Clip Predictions</h2>
+                  <p>Each clip receives its own independent deep learning prediction and breakdown.</p>
+                </div>
+                <button
+                  type="button"
+                  className="analyze-btn inline-btn"
+                  onClick={handleAnalyze}
+                  disabled={loading || files.length === 0}
+                >
+                  {loading ? "⏳ Analyzing..." : `▶ Analyze All ${files.length} Clips`}
+                </button>
+              </div>
+
+              <div className="individual-clips-grid">
+                {files.map((file, idx) => {
+                  const clipResult = results.find((r) => r.index === idx);
+                  const isDone = clipResult && clipResult.status === "success";
+                  const isErr = clipResult && clipResult.status === "error";
+
+                  return (
+                    <article className="individual-clip-card" key={file.name + idx}>
+                      <div className="clip-card-header">
+                        <span className="clip-number">#{idx + 1}</span>
+                        <div className="clip-name-box">
+                          <strong title={file.name}>{file.name}</strong>
+                          <small>{(file.size / (1024 * 1024)).toFixed(2)} MB</small>
+                        </div>
+                        <span
+                          className={`status-pill ${
+                            isDone ? "success" : isErr ? "error" : "pending"
+                          }`}
+                        >
+                          {isDone ? "Analyzed" : isErr ? "Error" : "Ready"}
+                        </span>
+                      </div>
+
+                      {/* INDIVIDUAL VIDEO PREVIEW */}
+                      <div className="individual-video-frame">
+                        {filePreviews[idx] ? (
+                          <video src={filePreviews[idx]} controls preload="metadata" />
+                        ) : (
+                          <div className="no-video-placeholder small">
+                            <span>🎬</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* INDIVIDUAL PREDICTION RESULT */}
+                      <div className="clip-prediction-body">
+                        {isDone ? (
+                          <>
+                            <div className="clip-badge-row">
+                              <div>
+                                <span className="clip-sublabel">DETECTED STROKE</span>
+                                <div className="clip-pred-title">
+                                  <span
+                                    className={`dot ${clipResult.prediction
+                                      .toLowerCase()
+                                      .replace(" ", "")}`}
+                                  ></span>
+                                  <h4>{clipResult.prediction}</h4>
+                                </div>
+                              </div>
+                              <div className="clip-conf-box">
+                                <span className="clip-sublabel">CONFIDENCE</span>
+                                <strong>{clipResult.confidence.toFixed(2)}%</strong>
+                              </div>
+                            </div>
+
+                            {/* MINI CLASS PROBABILITY BARS */}
+                            <div className="clip-bars-list">
+                              {SHOT_CLASSES.map((cls) => {
+                                const prob = clipResult.classProbabilities?.[cls] || 0;
+                                const dotClass = cls.toLowerCase().replace(" ", "");
+                                return (
+                                  <div className="mini-prob-row" key={cls}>
+                                    <span className="mini-label">{cls}</span>
+                                    <div className="mini-bar-track">
+                                      <div
+                                        className={`mini-bar-fill ${dotClass}-fill`}
+                                        style={{ width: `${prob}%` }}
+                                      />
+                                    </div>
+                                    <span className="mini-val">{prob.toFixed(1)}%</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </>
+                        ) : isErr ? (
+                          <div className="clip-error-msg">
+                            ⚠️ {clipResult.message || "Failed to analyze this clip."}
+                          </div>
+                        ) : (
+                          <div className="clip-pending-msg">
+                            <span>Ready for analysis. Click "Analyze All Clips" above.</span>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* ANALYTICS SECTION */}
+        <section className="analytics-section" id="analytics">
+          <div className="analytics-heading">
+            <h2>Match Analytics</h2>
+            <p>
+              {mode === "multiple" && successfulResults.length > 1
+                ? `Consolidated rally analytics across all ${successfulResults.length} analyzed video clips.`
+                : "Detailed stroke breakdown generated by the CNN-LSTM model."}
+            </p>
+          </div>
+
+          <div className="analytics-cards-grid">
+            {/* FREQUENCY */}
+            <div className="analytics-card">
+              <h3>🏸 Shot Frequency</h3>
+              <p className="analytics-description">Number of times each shot was detected.</p>
+              <div className="analytics-grid">
+                <div className="analytics-item">
+                  <span className="dot smash"></span>
+                  <span>Smash</span>
+                  <strong id="frequency-smash">{isAnalyzed ? frequency["Smash"] : "--"}</strong>
+                </div>
+                <div className="analytics-item">
+                  <span className="dot clear"></span>
+                  <span>Clear</span>
+                  <strong id="frequency-clear">{isAnalyzed ? frequency["Clear"] : "--"}</strong>
+                </div>
+                <div className="analytics-item">
+                  <span className="dot drop"></span>
+                  <span>Drop</span>
+                  <strong id="frequency-drop">{isAnalyzed ? frequency["Drop"] : "--"}</strong>
+                </div>
+                <div className="analytics-item">
+                  <span className="dot drive"></span>
+                  <span>Drive</span>
+                  <strong id="frequency-drive">{isAnalyzed ? frequency["Drive"] : "--"}</strong>
+                </div>
+                <div className="analytics-item">
+                  <span className="dot net"></span>
+                  <span>Net Shot</span>
+                  <strong id="frequency-net">{isAnalyzed ? frequency["Net Shot"] : "--"}</strong>
+                </div>
+              </div>
+            </div>
+
+            {/* DISTRIBUTION */}
+            <div className="analytics-card">
+              <h3>📊 Shot Distribution</h3>
+              <p className="analytics-description">Percentage breakdown of each shot detected.</p>
+              <div className="distribution-list">
+                <div className="distribution-row">
+                  <span className="dist-label">Smash</span>
+                  <div className="distribution-bar">
+                    <div
+                      className="distribution-fill smash-fill"
+                      id="bar-smash"
+                      style={{ width: `${isAnalyzed ? distribution["Smash"] : 0}%` }}
+                    ></div>
+                  </div>
+                  <strong id="distribution-smash">
+                    {isAnalyzed ? `${distribution["Smash"].toFixed(2)}%` : "--"}
+                  </strong>
+                </div>
+
+                <div className="distribution-row">
+                  <span className="dist-label">Clear</span>
+                  <div className="distribution-bar">
+                    <div
+                      className="distribution-fill clear-fill"
+                      id="bar-clear"
+                      style={{ width: `${isAnalyzed ? distribution["Clear"] : 0}%` }}
+                    ></div>
+                  </div>
+                  <strong id="distribution-clear">
+                    {isAnalyzed ? `${distribution["Clear"].toFixed(2)}%` : "--"}
+                  </strong>
+                </div>
+
+                <div className="distribution-row">
+                  <span className="dist-label">Drop</span>
+                  <div className="distribution-bar">
+                    <div
+                      className="distribution-fill drop-fill"
+                      id="bar-drop"
+                      style={{ width: `${isAnalyzed ? distribution["Drop"] : 0}%` }}
+                    ></div>
+                  </div>
+                  <strong id="distribution-drop">
+                    {isAnalyzed ? `${distribution["Drop"].toFixed(2)}%` : "--"}
+                  </strong>
+                </div>
+
+                <div className="distribution-row">
+                  <span className="dist-label">Drive</span>
+                  <div className="distribution-bar">
+                    <div
+                      className="distribution-fill drive-fill"
+                      id="bar-drive"
+                      style={{ width: `${isAnalyzed ? distribution["Drive"] : 0}%` }}
+                    ></div>
+                  </div>
+                  <strong id="distribution-drive">
+                    {isAnalyzed ? `${distribution["Drive"].toFixed(2)}%` : "--"}
+                  </strong>
+                </div>
+
+                <div className="distribution-row">
+                  <span className="dist-label">Net Shot</span>
+                  <div className="distribution-bar">
+                    <div
+                      className="distribution-fill net-fill"
+                      id="bar-net"
+                      style={{ width: `${isAnalyzed ? distribution["Net Shot"] : 0}%` }}
+                    ></div>
+                  </div>
+                  <strong id="distribution-net">
+                    {isAnalyzed ? `${distribution["Net Shot"].toFixed(2)}%` : "--"}
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            {/* SEQUENCE */}
+            <div className="analytics-card">
+              <h3>🔗 Shot Sequence</h3>
+              <p className="analytics-description">The order in which shots were detected.</p>
+              <div className="sequence-box" id="shotSequence">
+                {!isAnalyzed || sequenceList.length === 0 ? (
+                  <span className="empty-state-text">No analysis yet.</span>
+                ) : (
+                  <div className="sequence-flow">
+                    {sequenceList.map((shot, idx) => (
+                      <span className="sequence-tag" key={idx}>
+                        <span className="seq-idx">#{idx + 1}</span> {shot}
+                        {idx < sequenceList.length - 1 && <span className="arrow">→</span>}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* COMBINATIONS */}
+            <div className="analytics-card">
+              <h3>🎯 Shot Combinations</h3>
+              <p className="analytics-description">Most common two- and three-shot rally patterns.</p>
+              <div className="combinations-box" id="shotCombinations">
+                {!isAnalyzed ? (
+                  <span className="empty-state-text">No analysis yet.</span>
+                ) : combinations.twoShot.length === 0 && combinations.threeShot.length === 0 ? (
+                  <span className="empty-state-text">
+                    Analyzed single stroke: <strong>{displayPredictedShot}</strong>. Upload multiple clips to see 2-shot and 3-shot rally transitions.
+                  </span>
+                ) : (
+                  <div className="patterns-list">
+                    {combinations.twoShot.length > 0 && (
+                      <div className="pattern-group">
+                        <strong>2-shot patterns:</strong>
+                        {combinations.twoShot.map((p, i) => (
+                          <div key={i} className="pattern-item">
+                            {p.pattern} <span className="count-badge">({p.count})</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {combinations.threeShot.length > 0 && (
+                      <div className="pattern-group">
+                        <strong>3-shot patterns:</strong>
+                        {combinations.threeShot.map((p, i) => (
+                          <div key={i} className="pattern-item">
+                            {p.pattern} <span className="count-badge">({p.count})</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ABOUT SECTION */}
+        <section className="about-section" id="about">
+          <div className="about-card">
+            <h2>About Badminton AI</h2>
+            <p>
+              Badminton AI uses a trained CNN + LSTM deep learning model to recognize badminton strokes from video recordings with spatial and temporal feature extraction.
+            </p>
+            <p>
+              The system breaks video feeds into 16 normalized frames, extracts spatial visual cues with convolutional networks, models motion transitions across time with LSTM recurrent units, and outputs stroke predictions across five primary classes: <strong>Smash, Clear, Drop, Drive, and Net Shot</strong>.
+            </p>
+            <div className="tech-stack-row">
+              <span className="tech-badge">PyTorch</span>
+              <span className="tech-badge">CNN + LSTM</span>
+              <span className="tech-badge">OpenCV</span>
+              <span className="tech-badge">FastAPI</span>
+              <span className="tech-badge">React</span>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* FOOTER */}
+      <footer className="site-footer">
+        <p>© 2026 Badminton AI · Automated Stroke Recognition &amp; Analytics</p>
+      </footer>
     </div>
   );
 }

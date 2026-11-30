@@ -1,6 +1,7 @@
 # =========================================
 # Python virtual environments
 # =========================================
+venv/
 .venv/
 .venv-1/
 
@@ -35,6 +36,9 @@ data/
 !frontend/src/assets/*.png
 !frontend/src/assets/*.jpg
 !frontend/src/assets/*.jpeg
+!frontend/public/
+!frontend/public/*.jpg
+!frontend/public/*.png
 
 # =========================================
 # Model weights
