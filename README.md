@@ -74,14 +74,6 @@ The main objective of this project is to build an automated badminton stroke rec
 
 🧠 System Architecture
 
-
-
-> An architecture diagram will be added here.
-
-
-
-🧠 System Architecture
-
 The overall system follows this pipeline:
 
 ```text
@@ -115,3 +107,27 @@ React Frontend
   ↓
 Prediction + Confidence
 ```
+
+---
+
+## 🚀 Running Locally
+
+### 1. Backend (FastAPI)
+
+```bash
+python -m venv venv
+# Windows PowerShell:
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+### 2. Frontend (React + Vite)
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:5173/` in your browser.
