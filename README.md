@@ -131,3 +131,11 @@ npm run dev
 ```
 
 Open `http://127.0.0.1:5173/` in your browser.
+
+---
+
+## 👥 Contributors
+
+- [thakurswetan200-dotcom](https://github.com/thakurswetan200-dotcom)
+- [ysirishchandra-lgtm](https://github.com/ysirishchandra-lgtm)
+- [durgam-sai-ashwidha](https://github.com/durgam-sai-ashwidha)
